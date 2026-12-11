@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import {
   accountsAfterInOrder,
+  cooldownContradictedByReading,
   subscriptionSpentUntil
 } from '../../../shared/agent-accounts/next-account-in-order'
 import {
@@ -229,12 +230,13 @@ export async function resolveNextHostAccount(input: {
     ) {
       continue
     }
-    if ((cooldowns?.[candidateKey] ?? 0) > now) {
+    const latest = latestAccountReading(observations, login.covered ? null : account.id)
+    const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
+    const cooldown = cooldowns?.[candidateKey] ?? 0
+    if (cooldown > now && !cooldownContradictedByReading(cooldown, reading, now)) {
       skip(account, 'coolingDown')
       continue
     }
-    const latest = latestAccountReading(observations, login.covered ? null : account.id)
-    const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
     if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
       skip(account, 'coolingDown')
       continue

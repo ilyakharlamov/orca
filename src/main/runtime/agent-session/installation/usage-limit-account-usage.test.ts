@@ -200,6 +200,43 @@ describe('earliestOtherCoolingDownAccountResetAt', () => {
       )
     ).toBe(NOW + 900_000)
   })
+
+  it("ignores a cooldown the account's own fresh reading contradicts", () => {
+    const hour = 3_600_000
+    const window = (usedPercent: number, hours: number, windowMinutes: number) => ({
+      usedPercent,
+      resetsAt: NOW + hours * hour,
+      windowMinutes,
+      resetDescription: null
+    })
+    const reading = (weeklyUsed: number) => ({
+      provider: 'claude' as const,
+      status: 'ok' as const,
+      updatedAt: NOW,
+      session: window(5, 2, 300),
+      weekly: window(weeklyUsed, 72, 10_080),
+      error: null
+    })
+    const outUntil = (weeklyUsed: number) =>
+      earliestOtherCoolingDownAccountResetAt(
+        'claude',
+        {
+          automaticAccountSwitching: true,
+          activeClaudeManagedAccountId: 'acct-1',
+          claudeManagedAccounts: claudeAccounts.slice(0, 2),
+          // Another account's weekly reset, two days past acct-2's own.
+          accountCooldowns: { claude: { 'acct-2': NOW + 120 * hour } }
+        },
+        NOW,
+        {
+          cachedAccountUsage: () =>
+            new Map([[JSON.stringify(['acct-2', 'host']), reading(weeklyUsed)]]),
+          cachedAntigravityAccounts: () => []
+        }
+      )
+    expect(outUntil(13)).toBeUndefined()
+    expect(outUntil(100)).toBe(NOW + 120 * hour)
+  })
 })
 
 describe('clearAgentSessionUsageLimitContinue', () => {

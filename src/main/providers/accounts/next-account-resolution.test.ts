@@ -145,6 +145,39 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
         })
       ).resolves.toMatchObject({ id: 'a' })
 
+      // A cooldown past every window of c's own fresh reading, which shows room, is not c's limit.
+      const roomyC = indexAccountUsageObservations(null, [
+        {
+          accountId: 'c',
+          rateLimits: {
+            ...sessionReading('c', 10, 2, NOW),
+            weekly: {
+              usedPercent: 13,
+              resetsAt: NOW + 72 * HOUR,
+              windowMinutes: 10_080,
+              resetDescription: null
+            }
+          }
+        }
+      ])
+      for (const [until, id] of [
+        [NOW + 120 * HOUR, 'c'],
+        [NOW + 72 * HOUR, 'a']
+      ] as const) {
+        await expect(
+          selectNextHostAccount({
+            provider: 'claude',
+            settings,
+            observations: roomyC,
+            cooldowns: { c: until },
+            launchEnv: {},
+            activeAccount: { id: 'b', home: homeOf('b') },
+            affectedChats: affected,
+            now: NOW
+          })
+        ).resolves.toMatchObject({ id })
+      }
+
       // Fresh spent reading vetoes c and falls through to unknown a; stale spent reading does not veto c.
       const freshSpentC = indexAccountUsageObservations(null, [
         { accountId: 'c', rateLimits: sessionReading('c', 100, 2, NOW) }

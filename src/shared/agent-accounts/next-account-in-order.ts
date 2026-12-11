@@ -37,3 +37,46 @@ export function subscriptionSpentUntil(
     now
   )
 }
+
+// Limit notices name the reset to the hour; a reading's own reset may fall just before it.
+const COOLDOWN_RESET_SLACK_MS = 60 * 60 * 1000
+
+/** A saved cooldown that outlasts every window of the account's own fresh reading, while that
+ *  reading shows room, cannot be this account's limit: it was charged to the wrong account. */
+export function cooldownContradictedByReading(
+  until: number,
+  reading: ProviderRateLimits | null,
+  now: number
+): boolean {
+  if (
+    reading?.status !== 'ok' ||
+    typeof reading.weekly?.resetsAt !== 'number' ||
+    subscriptionSpentUntil(reading, 'fableWeekly', now) !== undefined
+  ) {
+    return false
+  }
+  let latestReset = 0
+  for (const window of [reading.session, reading.weekly, reading.monthly, reading.fableWeekly]) {
+    if (typeof window?.resetsAt === 'number' && Number.isFinite(window.resetsAt)) {
+      latestReset = Math.max(latestReset, window.resetsAt)
+    }
+  }
+  return until > latestReset + COOLDOWN_RESET_SLACK_MS
+}
+
+/** Until when an account with this fresh reading stays out: its cooldown, unless the reading
+ *  contradicts it, or later while the reading shows a window spent. Undefined is now. */
+export function freshReadingBlockedUntil(
+  cooldown: number | undefined,
+  reading: ProviderRateLimits,
+  now: number
+): number | undefined {
+  const until =
+    cooldown !== undefined && cooldownContradictedByReading(cooldown, reading, now)
+      ? undefined
+      : cooldown
+  const spent = subscriptionSpentUntil(reading, undefined, now)
+  return typeof spent === 'number' && Number.isFinite(spent) && spent > now
+    ? Math.max(until ?? spent, spent)
+    : until
+}

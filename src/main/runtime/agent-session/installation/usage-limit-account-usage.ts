@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
+import { freshReadingBlockedUntil } from '../../../../shared/agent-accounts/next-account-in-order'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
@@ -239,10 +239,7 @@ export function earliestOtherCoolingDownAccountResetAt(
         if (freshness) {
           freshness.staleAt = Math.min(freshness.staleAt, reading.updatedAt + STALE_THRESHOLD_MS)
         }
-        const spent = subscriptionSpentUntil(reading, undefined, now)
-        if (typeof spent === 'number' && Number.isFinite(spent) && spent > now) {
-          until = until === undefined ? spent : Math.max(until, spent)
-        }
+        until = freshReadingBlockedUntil(until, reading, now)
       }
       return until
     })
