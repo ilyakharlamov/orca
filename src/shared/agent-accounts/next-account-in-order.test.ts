@@ -44,4 +44,15 @@ it("drops a cooldown only when the account's own fresh reading shows room past i
     cooldownContradictedByReading(now + 120 * hour, { ...reading(13), weekly: null }, now)
   ).toBe(false)
   expect(cooldownContradictedByReading(now + 120 * hour, null, now)).toBe(false)
+  // A window that reset after the reading was taken: the reading no longer speaks for now.
+  expect(
+    cooldownContradictedByReading(
+      now + 120 * hour,
+      { ...reading(13), session: window(5, -0.1, 300) },
+      now
+    )
+  ).toBe(false)
+  // A default five-hour cooldown for a limit with no reset stays, even past every window.
+  const soon = { ...reading(13), session: window(99, 0.5, 300), weekly: window(13, 1, 10_080) }
+  expect(cooldownContradictedByReading(now + 5 * hour, soon, now)).toBe(false)
 })

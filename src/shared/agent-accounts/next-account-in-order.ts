@@ -1,5 +1,6 @@
 import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
 import { spentLimitWindowsUntil } from '../agent-usage/rate-limits/rate-limit-spent-windows'
+import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '../settings/host-owned-settings'
 
 /** Candidates after `currentId` in saved order, wrapping around to earlier accounts. */
 export function accountsAfterInOrder<T extends { id: string }>(
@@ -42,13 +43,16 @@ export function subscriptionSpentUntil(
 const COOLDOWN_RESET_SLACK_MS = 60 * 60 * 1000
 
 /** A saved cooldown that outlasts every window of the account's own fresh reading, while that
- *  reading shows room, cannot be this account's limit: it was charged to the wrong account. */
+ *  reading shows room, cannot be this account's limit: it was charged to the wrong account. Only a
+ *  cooldown past any session limit or default cooldown counts, and only against a reading whose
+ *  windows have not reset since it was taken. */
 export function cooldownContradictedByReading(
   until: number,
   reading: ProviderRateLimits | null,
   now: number
 ): boolean {
   if (
+    until <= now + DEFAULT_ACCOUNT_COOLDOWN_MS + COOLDOWN_RESET_SLACK_MS ||
     reading?.status !== 'ok' ||
     typeof reading.weekly?.resetsAt !== 'number' ||
     subscriptionSpentUntil(reading, 'fableWeekly', now) !== undefined
@@ -58,6 +62,9 @@ export function cooldownContradictedByReading(
   let latestReset = 0
   for (const window of [reading.session, reading.weekly, reading.monthly, reading.fableWeekly]) {
     if (typeof window?.resetsAt === 'number' && Number.isFinite(window.resetsAt)) {
+      if (window.resetsAt <= now) {
+        return false
+      }
       latestReset = Math.max(latestReset, window.resetsAt)
     }
   }
